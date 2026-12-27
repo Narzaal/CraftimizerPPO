@@ -67,6 +67,11 @@ public sealed unsafe class SynthHelper : Window, IDisposable
     private bool SolverRunning => (!SolverTask?.Completed) ?? false;
     private Solver.Solver? SolverObject { get; set; }
 
+    // --- Auto press ---
+    private bool _autoPressEnabled = false;   // checkbox "Auto"
+    private long _autoNextTsMs = 0;           // anti-spam (horloge ImGui)
+    private const int AutoCooldownMs = 150;   // garde-fou
+
     private IFontHandle AxisFont { get; }
 
     public SynthHelper() : base(WindowNamePinned)
@@ -148,6 +153,10 @@ public sealed unsafe class SynthHelper : Window, IDisposable
             LastPosition = null;
         }
 
+        // Auto-press : essaie à chaque frame quand la fenêtre est “active”
+        if (_autoPressEnabled)
+            TryAutoExecute();
+
         WasOpen = ShouldOpen;
         WasCollapsed = IsCollapsed;
         WasCalculatable = ShouldCalculate;
@@ -159,7 +168,7 @@ public sealed unsafe class SynthHelper : Window, IDisposable
     private bool wasInCraftAction;
     private bool CalculateShouldOpen()
     {
-        if (Service.ClientState.LocalPlayer == null)
+        if (Service.Objects.LocalPlayer == null)
             return false;
 
         if (!Service.Configuration.EnableSynthHelper)
@@ -477,6 +486,14 @@ public sealed unsafe class SynthHelper : Window, IDisposable
         }
         else
         {
+            // … après le bloc Retry/Stop …
+            ImGui.SameLine();
+            ImGui.Checkbox("Auto", ref _autoPressEnabled);
+            if (ImGui.IsItemHovered())
+                ImGuiUtils.TooltipWrapped("Si coché, l’action proposée est lancée automatiquement dès qu’elle devient jouable (ex: Precise Touch en Good/Excellent, etc.).");
+
+            ImGuiHelpers.ScaledDummy(3);
+
             if (ImGui.Button("Retry", new(-1, 0)))
                 AttemptRetry();
             if (ImGui.IsItemHovered())
@@ -486,7 +503,7 @@ public sealed unsafe class SynthHelper : Window, IDisposable
         }
 
         if (ImGui.Button("Open in Macro Editor", new(-1, 0)))
-            Service.Plugin.OpenMacroEditor(CharacterStats!, RecipeData!, new(Service.ClientState.LocalPlayer!.StatusList), null, [], null);
+            Service.Plugin.OpenMacroEditor(CharacterStats!, RecipeData!, new(Service.Objects.LocalPlayer!.StatusList), null, [], null);
     }
 
     public bool ExecuteNextAction()
@@ -559,7 +576,7 @@ public sealed unsafe class SynthHelper : Window, IDisposable
 
     private SimulationState GetCurrentState()
     {
-        var player = Service.ClientState.LocalPlayer!;
+        var player = Service.Objects.LocalPlayer!;
         var values = new SynthesisValues(Addon);
         var statusManager = ((Character*)player.Address)->GetStatusManager();
 
@@ -641,6 +658,9 @@ public sealed unsafe class SynthHelper : Window, IDisposable
     private int CalculateBestMacroTask(SimulationState state, CancellationToken token, bool hasDelineations)
     {
         var config = Service.Configuration.SynthHelperSolverConfig;
+        // The helper starts a fresh prediction at every live step, even on long crafts.
+        if (config.Algorithm == Solver.SolverAlgorithm.PPO)
+            config = config with { MaxStepCount = state.ActionCount + config.MaxStepCount };
         var canUseDelineations = !Service.Configuration.CheckDelineations || hasDelineations;
         if (!canUseDelineations)
             config = config.FilterSpecialistActions();
@@ -649,7 +669,7 @@ public sealed unsafe class SynthHelper : Window, IDisposable
 
         var solver = new Solver.Solver(config, state) { Token = token };
         solver.OnLog += Log.Debug;
-        solver.OnWarn += t => Service.Plugin.DisplaySolverWarning(t);
+        solver.OnWarn += t => Plugin.Plugin.DisplaySolverWarning(t);
         solver.OnNewAction += EnqueueAction;
         SolverObject = solver;
         solver.Start();
@@ -665,6 +685,34 @@ public sealed unsafe class SynthHelper : Window, IDisposable
         var newSize = Macro.Enqueue(action, Service.Configuration.SynthHelperMaxDisplayCount);
         if (newSize >= Service.Configuration.SynthHelperStepCount || newSize >= Service.Configuration.SynthHelperMaxDisplayCount)
             SolverTask?.Cancel();
+    }
+    private void TryAutoExecute()
+    {
+        // Pas d’action proposée ?
+        var next = NextAction;
+        if (next is null)
+            return;
+
+        // Ne pas spam la commande chat
+        var now = (long)(ImGui.GetTime() * 1000.0);
+        if (now < _autoNextTsMs)
+            return;
+
+        // Ne pas envoyer si une action est déjà en cours
+        if (Service.Condition[ConditionFlag.ExecutingCraftingAction])
+            return;
+
+        // Vérifie la vraie jouabilité sur l’état live (source de vérité)
+        var sim = new SimNoRandom() { State = CurrentState };
+        if (!next.Value.Base().CanUse(sim))
+            return;
+
+        // C’est jouable → on “appuie”
+        if (ExecuteNextAction())
+        {
+            // petit cooldown, l’update d’état arrivera via OnUseAction()
+            _autoNextTsMs = now + AutoCooldownMs;
+        }
     }
 
     private static Sim CreateSim(in SimulationState state) =>

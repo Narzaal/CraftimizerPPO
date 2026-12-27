@@ -71,6 +71,7 @@ public sealed class Solver : IDisposable
             SolverAlgorithm.StepwiseForked => (SearchStepwiseForked, true),
             SolverAlgorithm.StepwiseGenetic => (SearchStepwiseGenetic, true),
             SolverAlgorithm.Raphael => (SearchRaphael, true),
+			SolverAlgorithm.PPO => (SearchPPO, true),
             _ => throw new ArgumentOutOfRangeException(nameof(config), config, $"Invalid algorithm: {config.Algorithm}")
         });
 
@@ -506,5 +507,240 @@ public sealed class Solver : IDisposable
             InvokeNewAction(action);
 
         return Task.FromResult(solution);
+    }
+
+    // Output order of the 35-action MaskablePPO actor.
+    private static readonly ActionType[] PpoActions = new[]
+    {
+        // — openers —
+        ActionType.Reflect,
+        ActionType.MuscleMemory,
+        ActionType.TrainedEye,
+        // — synthesis —
+        ActionType.BasicSynthesis,
+        ActionType.CarefulSynthesis,
+        ActionType.Groundwork,
+        ActionType.RapidSynthesis,
+        ActionType.IntensiveSynthesis,
+        ActionType.PrudentSynthesis,
+        // — quality —
+        ActionType.BasicTouch,
+        ActionType.StandardTouch,
+        ActionType.AdvancedTouch,
+        ActionType.PreparatoryTouch,
+        ActionType.ByregotsBlessing,
+        ActionType.PreciseTouch,
+        ActionType.PrudentTouch,
+        ActionType.HastyTouch,
+        ActionType.TrainedFinesse,
+        ActionType.RefinedTouch,
+        ActionType.TrainedPerfection,
+        // — special —
+        ActionType.DelicateSynthesis,
+        // — utility —
+        ActionType.MastersMend,
+        ActionType.WasteNot,
+        ActionType.WasteNot2,
+        ActionType.Manipulation,
+        ActionType.Observe,
+        ActionType.FinalAppraisal,
+        ActionType.TricksOfTheTrade,
+        ActionType.ImmaculateMend,
+        ActionType.CarefulObservation,
+        ActionType.HeartAndSoul,
+        ActionType.QuickInnovation,
+        // — buffs —
+        ActionType.GreatStrides,
+        ActionType.Innovation,
+        ActionType.Veneration,
+    };
+
+    public static ActionType[] Solver_PpoActions => [.. PpoActions];
+    internal static ReadOnlySpan<ActionType> PolicyActions => PpoActions;
+
+    private Task<SolverSolution> SearchPPO()
+    {
+        progressStage = -1;
+        var state = State;
+        var actions = new List<ActionType>();
+        var sim = new SimulatorNoRandom { State = state };
+        using var policy = new PpoPolicy(Config);
+        while (!sim.IsComplete && state.ActionCount < Config.MaxStepCount)
+        {
+            Token.ThrowIfCancellationRequested();
+            if (policy.Predict(state) is not { } action)
+            {
+                OnWarn?.Invoke("PPO: no available action in the selected pool.");
+                break;
+            }
+
+            var (response, next) = sim.Execute(state, action);
+            if (response != ActionResponse.UsedAction)
+                throw new InvalidOperationException($"PPO: {action} rejected ({response}).");
+            state = next;
+            actions.Add(action);
+            InvokeNewAction(action);
+            Interlocked.Increment(ref progress);
+        }
+        return Task.FromResult(new SolverSolution(actions, state));
+    }
+
+    // _OBS_BUCKET_BOUNDS côté Python.
+    private static readonly float[] OBS_BUCKET_BOUNDS =
+    {
+        0f, 1f, 2f, 3f, 5f, 8f, 13f, 21f, 40f, 80f, 120f
+    };
+
+    internal const int PpoObsSize = 82;
+
+    private static float Clamp01(float v) =>
+        v < 0f ? 0f : (v > 1f ? 1f : v);
+
+    private static float Seg(float s, float lo, float hi)
+    {
+        if (hi <= lo) return 0f;
+        return Clamp01((s - lo) / (hi - lo));
+    }
+
+    private static int ConditionIndex(Condition cond) => cond switch
+    {
+        Condition.Normal    => 0,
+        Condition.Good      => 1,
+        Condition.Excellent => 2,
+        Condition.Poor      => 3,
+        Condition.Centered  => 4,
+        Condition.Sturdy    => 5,
+        Condition.Pliant    => 6,
+        Condition.Malleable => 7,
+        Condition.Primed    => 8,
+        Condition.GoodOmen  => 9,
+        Condition.Robust    => 10,
+        _ => 0
+    };
+
+    public static float[] BuildObservation(in SimulationState s)
+    {
+        var recipe = s.Input.Recipe;
+        var stats  = s.Input.Stats;
+        var eff    = s.ActiveEffects;
+
+        int requiredQuality = Math.Max(0, recipe.RequiredQuality);
+
+        bool canHq = recipe.HasHqTarget;
+        float difficulty = MathF.Max(1f, recipe.MaxProgress);
+        float qualityCap = recipe.QualityTarget;
+        float maxDur   = MathF.Max(1f, recipe.MaxDurability);
+        float maxCp    = MathF.Max(1f, stats.CP);
+        float baseProg = MathF.Max(1f, s.Input.BaseProgressGain);
+        float baseQual = MathF.Max(1f, s.Input.BaseQualityGain);
+
+        const float lambda = 0.7f; // Training phase_lambda
+        float actionsProgNeeded = difficulty / baseProg;
+        float actionsQualNeeded = qualityCap / baseQual;
+        float aEff = actionsProgNeeded + lambda * actionsQualNeeded;
+        int horizon = Math.Max(1, (int)Math.Ceiling(1.5f * MathF.Max(1f, aEff)));
+
+        var obs = new List<float>(PpoObsSize);
+
+        // --- core: 20 buckets + 10 scalaires = 30 valeurs
+        float remProg = MathF.Max(0f, difficulty - s.Progress);
+        float remQual = MathF.Max(0f, qualityCap - s.Quality);
+        float stepsLeftProg = remProg / baseProg;
+        float stepsLeftQual = remQual / baseQual;
+
+        for (int i = 0; i < OBS_BUCKET_BOUNDS.Length - 1; i++)
+            obs.Add(Seg(stepsLeftProg, OBS_BUCKET_BOUNDS[i], OBS_BUCKET_BOUNDS[i + 1]));
+        for (int i = 0; i < OBS_BUCKET_BOUNDS.Length - 1; i++)
+            obs.Add(Seg(stepsLeftQual, OBS_BUCKET_BOUNDS[i], OBS_BUCKET_BOUNDS[i + 1]));
+
+        float qualDone = qualityCap > 0f ? Clamp01(s.Quality / qualityCap) : 1f;
+        float progDone = difficulty > 0f ? Clamp01(s.Progress / difficulty) : 0f;
+        float isQualityMaxed = qualityCap > 0f && s.Quality >= qualityCap ? 1f : 0f;
+        float elapsedRatio = Clamp01(s.StepCount / (float)horizon);
+        float remainingRatio = Clamp01((horizon - s.StepCount) / (float)horizon);
+        int remainingSteps = Math.Max(1, horizon - s.StepCount);
+        float durActionsLeftNorm = Clamp01((s.Durability / 10f) / 20f);
+        float cpPerRemainingStepNorm = Clamp01((s.CP / (float)remainingSteps) / 100f);
+
+        obs.Add(Clamp01(s.CP / maxCp));
+        obs.Add(Clamp01(s.Durability / maxDur));
+        obs.Add(Clamp01(eff.InnerQuiet / 10f));
+        obs.Add(qualDone);
+        obs.Add(progDone);
+        obs.Add(isQualityMaxed);
+        obs.Add(elapsedRatio);
+        obs.Add(remainingRatio);
+        obs.Add(durActionsLeftNorm);
+        obs.Add(cpPerRemainingStepNorm);
+
+        // --- condition one-hot (11)
+        int condition = ConditionIndex(s.Condition);
+        for (int i = 0; i < 11; i++)
+            obs.Add(i == condition ? 1f : 0f);
+
+        // _BUFF_ORDER, normalized by the usual duration plus two Primed turns.
+        obs.Add(Clamp01(eff.MuscleMemory / 7f));
+        obs.Add(Clamp01(Math.Max(eff.WasteNot, eff.WasteNot2) / 10f));
+        obs.Add(Clamp01(eff.Manipulation / 10f));
+        obs.Add(Clamp01(eff.GreatStrides / 5f));
+        obs.Add(Clamp01(eff.Innovation / 6f));
+        obs.Add(Clamp01(eff.Veneration / 6f));
+        obs.Add(Clamp01(eff.FinalAppraisal / 7f));
+        obs.Add(Clamp01(eff.Expedience / 3f));
+
+        // --- recipe_scalars (1): max_dur / 100
+        obs.Add(Clamp01(recipe.MaxDurability / 100f));
+
+        // --- stats_scalars (2): level / 100, cp_max / 1000
+        obs.Add(Clamp01(stats.Level / 100f));
+        obs.Add(Clamp01(stats.CP / 1000f));
+
+        // --- splendor_flag (1)
+        obs.Add(stats.HasSplendorousBuff ? 1f : 0f);
+
+        // --- combo flags (3): Standard Touch, Advanced Touch, Refined Touch
+        float stdCombo = s.ActionStates.Combo == ActionProc.UsedBasicTouch ? 1f : 0f;
+        float advCombo = s.ActionStates.Combo == ActionProc.AdvancedTouch  ? 1f : 0f;
+        float refCombo = stdCombo;
+        obs.Add(stdCombo);
+        obs.Add(advCombo);
+        obs.Add(refCombo);
+
+        // --- specialist_usages (3): Careful Observation / Heart and Soul / Quick Innovation
+        obs.Add(Clamp01(s.ActionStates.CarefulObservationCount / 3f));
+        obs.Add(s.ActionStates.UsedHeartAndSoul    ? 1f : 0f);
+        obs.Add(s.ActionStates.UsedQuickInnovation ? 1f : 0f);
+
+        // --- flags (3): heart_and_soul_active, trained_perfection_used, trained_perfection_pending
+        obs.Add(eff.HeartAndSoul ? 1f : 0f);
+        obs.Add(s.ActionStates.UsedTrainedPerfection ? 1f : 0f);
+        obs.Add(eff.TrainedPerfection ? 1f : 0f);
+
+        // --- togo (1): budget_ratio = min(1, step_count / (A_eff + 1))
+        obs.Add(Clamp01(s.StepCount / (MathF.Max(1f, aEff) + 1f)));
+
+        // --- rq_vec (1): break_if_not_max
+        float breakIfNotMax = requiredQuality > 0 && !canHq ? 1f : 0f;
+        obs.Add(breakIfNotMax);
+
+        // --- cond_flag_vec (11), même bit order: 1 << i
+        int condFlag = recipe.ConditionsFlag;
+        for (int i = 0; i < 11; i++)
+            obs.Add(((condFlag & (1 << i)) != 0) ? 1f : 0f);
+
+        // --- extra (7): can_hq, required_quality_ratio, A_p/A_q, craft/control, specialist
+        float requiredQualityRatio = qualityCap > 0f ? requiredQuality / qualityCap : 0f;
+        obs.Add(canHq ? 1f : 0f);
+        obs.Add(Clamp01(requiredQualityRatio));
+        obs.Add(Clamp01(actionsProgNeeded / 50f));
+        obs.Add(Clamp01(actionsQualNeeded / 50f));
+        obs.Add(Clamp01(stats.Craftsmanship / 10000f));
+        obs.Add(Clamp01(stats.Control / 10000f));
+        obs.Add(stats.IsSpecialist ? 1f : 0f);
+
+        if (obs.Count != PpoObsSize)
+            throw new InvalidOperationException($"PPO obs builder bug: expected {PpoObsSize}, got {obs.Count}");
+
+        return obs.ToArray();
     }
 }

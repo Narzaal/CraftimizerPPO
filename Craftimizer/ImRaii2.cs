@@ -1,4 +1,3 @@
-using Dalamud.Interface.Utility.Raii;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Bindings.ImPlot;
 using System;
@@ -8,78 +7,62 @@ namespace Craftimizer.Plugin;
 
 public static class ImRaii2
 {
-    private struct EndUnconditionally(Action endAction, bool success) : ImRaii.IEndObject, IDisposable
+    public sealed class EndObject(Action endAction, bool success = true, bool endOnlyOnSuccess = false) : IDisposable
     {
-        private Action EndAction { get; } = endAction;
+        private bool disposed;
 
         public bool Success { get; } = success;
 
-        public bool Disposed { get; private set; } = false;
-
         public void Dispose()
         {
-            if (!Disposed)
-            {
-                EndAction();
-                Disposed = true;
-            }
+            if (disposed)
+                return;
+
+            if (!endOnlyOnSuccess || Success)
+                endAction();
+
+            disposed = true;
         }
+
+        public static bool operator true(EndObject i) => i.Success;
+        public static bool operator false(EndObject i) => !i.Success;
+        public static bool operator !(EndObject i) => !i.Success;
+        public static bool operator &(EndObject i, bool value) => i.Success && value;
+        public static bool operator |(EndObject i, bool value) => i.Success || value;
     }
 
-    private struct EndConditionally(Action endAction, bool success) : ImRaii.IEndObject, IDisposable
-    {
-        public bool Success { get; } = success;
-
-        public bool Disposed { get; private set; } = false;
-
-        private Action EndAction { get; } = endAction;
-
-        public void Dispose()
-        {
-            if (!Disposed)
-            {
-                if (Success)
-                {
-                    EndAction();
-                }
-
-                Disposed = true;
-            }
-        }
-    }
-
-    public static ImRaii.IEndObject GroupPanel(string name, float width, out float internalWidth)
+    public static EndObject GroupPanel(string name, float width, out float internalWidth)
     {
         internalWidth = ImGuiUtils.BeginGroupPanel(name, width);
-        return new EndUnconditionally(ImGuiUtils.EndGroupPanel, true);
+        return new EndObject(ImGuiUtils.EndGroupPanel);
     }
 
-    public static ImRaii.IEndObject Plot(string title_id, Vector2 size, ImPlotFlags flags)
+    public static EndObject Plot(string titleId, Vector2 size, ImPlotFlags flags)
     {
-        return new EndConditionally(new Action(ImPlot.EndPlot), ImPlot.BeginPlot(title_id, size, flags));
+        return new EndObject(ImPlot.EndPlot, ImPlot.BeginPlot(titleId, size, flags), endOnlyOnSuccess: true);
     }
 
-    public static ImRaii.IEndObject PushStyle(ImPlotStyleVar idx, Vector2 val)
-    {
-        ImPlot.PushStyleVar(idx, val);
-        return new EndUnconditionally(ImPlot.PopStyleVar, true);
-    }
-
-    public static ImRaii.IEndObject PushStyle(ImPlotStyleVar idx, float val)
+    public static EndObject PushStyle(ImPlotStyleVar idx, Vector2 val)
     {
         ImPlot.PushStyleVar(idx, val);
-        return new EndUnconditionally(ImPlot.PopStyleVar, true);
+        return new EndObject(() => ImPlot.PopStyleVar());
     }
 
-    public static ImRaii.IEndObject PushColor(ImPlotCol idx, Vector4 col)
+    public static EndObject PushStyle(ImPlotStyleVar idx, float val)
+    {
+        ImPlot.PushStyleVar(idx, val);
+        return new EndObject(() => ImPlot.PopStyleVar());
+    }
+
+    public static EndObject PushColor(ImPlotCol idx, Vector4 col)
     {
         ImPlot.PushStyleColor(idx, col);
-        return new EndUnconditionally(ImPlot.PopStyleColor, true);
+        return new EndObject(() => ImPlot.PopStyleColor());
     }
 
-    public static ImRaii.IEndObject TextWrapPos(float wrap_local_pos_x)
+    public static EndObject TextWrapPos(float wrapLocalPosX)
     {
-        ImGui.PushTextWrapPos(wrap_local_pos_x);
-        return new EndUnconditionally(ImGui.PopTextWrapPos, true);
+        ImGui.PushTextWrapPos(wrapLocalPosX);
+        return new EndObject(ImGui.PopTextWrapPos);
     }
 }

@@ -43,16 +43,18 @@ public sealed record RecipeData
 
         RecipeInfo = new()
         {
+            CanHq = Recipe.CanHq,
             IsExpert = Recipe.IsExpert,
             ClassJobLevel = Table.ClassJobLevel,
             ConditionsFlag = Table.ConditionsFlag,
             MaxDurability = (Recipe.MaxAdjustableJobLevel.RowId != 0 ? 80 : Table.Durability) * Recipe.DurabilityFactor / 100,
-            MaxQuality = (Recipe.CanHq || Recipe.IsExpert) ? (int)Table.Quality * Recipe.QualityFactor / 100 : 0,
+            MaxQuality = (Recipe.CanHq || Recipe.IsExpert || Recipe.RequiredQuality > 0) ? (int)Table.Quality * Recipe.QualityFactor / 100 : 0,
             MaxProgress = Table.Difficulty * Recipe.DifficultyFactor / 100,
             QualityModifier = Table.QualityModifier,
             QualityDivider = Table.QualityDivider,
             ProgressModifier = Table.ProgressModifier,
             ProgressDivider = Table.ProgressDivider,
+			RequiredQuality = (int)Recipe.RequiredQuality,
         };
 
         int[]? thresholds = null;

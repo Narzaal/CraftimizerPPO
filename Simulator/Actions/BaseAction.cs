@@ -56,7 +56,7 @@ public abstract class BaseAction(
     // Return true if it can be used now
     // This already assumes that IsPossible returns true *at some point before*
     public virtual bool CouldUse(Simulator s) =>
-        s.CP >= CPCost(s);
+        s.CP >= s.CalculateCPCost(CPCost(s));
 
     public bool CanUse(Simulator s) =>
         IsPossible(s) && CouldUse(s);

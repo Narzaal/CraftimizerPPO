@@ -1,0 +1,31 @@
+{
+    "Author": "Narzaal (based on Craftimizer by Asriel Camora)",
+    "Name": "CraftimizerPPO",
+    "Punchline": "Crafting assistance with a local PPO model and the Craftimizer simulator.",
+    "Description": "Unofficial Craftimizer fork. Select PPO in Synthesis Helper for recommendations that adapt to each crafting step. Disable the original Craftimizer before use.",
+    "RepoUrl": "https://github.com/Narzaal/CraftimizerPPO",
+    "InternalName": "CraftimizerPPO",
+    "ApplicableVersion": "any",
+    "Tags": [
+        "crafting",
+        "doh",
+        "craft",
+        "macro",
+        "solver",
+        "generator",
+        "generate",
+        "simulate",
+        "sim",
+        "simulator"
+    ],
+    "CategoryTags": [
+        "Jobs"
+    ],
+    "IconUrl": "https://raw.githubusercontent.com/Narzaal/CraftimizerPPO/main/icon.png",
+    "ImageUrls": [
+        "https://raw.githubusercontent.com/Narzaal/CraftimizerPPO/main/Images/RecipeNote.png",
+        "https://raw.githubusercontent.com/Narzaal/CraftimizerPPO/main/Images/SynthHelper.png",
+        "https://raw.githubusercontent.com/Narzaal/CraftimizerPPO/main/Images/MacroEditor.png"
+    ],
+    "AcceptsFeedback": false
+}

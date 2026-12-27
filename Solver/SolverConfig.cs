@@ -12,6 +12,7 @@ public enum SolverAlgorithm
     StepwiseForked,
     StepwiseGenetic,
     Raphael,
+	PPO,
 }
 
 [StructLayout(LayoutKind.Auto)]
@@ -38,6 +39,11 @@ public readonly record struct SolverConfig
     // Raphael/A* configuration
     public bool Adversarial { get; init; }
     public bool BackloadProgress { get; init; }
+
+	// PPO configuration
+	public string PpoModelPath { get; init; }
+	public string? PpoVecNormPath { get; init; }
+	public bool PpoDeterministic { get; init; }
 
     public int MaxThreadCount { get; init; }
     public ActionType[] ActionPool { get; init; }
@@ -66,6 +72,10 @@ public readonly record struct SolverConfig
 
         ActionPool = DeterministicActionPool;
         Algorithm = SolverAlgorithm.StepwiseGenetic;
+
+		PpoModelPath = Path.Combine(Path.GetDirectoryName(typeof(SolverConfig).Assembly.Location) ?? AppContext.BaseDirectory, "data", "policy.onnx");
+		PpoVecNormPath = null; // Resolve alongside the selected actor.
+		PpoDeterministic = true;
     }
 
     public static ActionType[] OptimizeActionPool(IEnumerable<ActionType> actions) =>

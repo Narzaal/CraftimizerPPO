@@ -1,0 +1,46 @@
+[
+  {
+    "Author": "Narzaal (based on Craftimizer by Asriel Camora)",
+    "Name": "CraftimizerPPO",
+    "InternalName": "CraftimizerPPO",
+    "AssemblyVersion": "2.9.0.1",
+    "Description": "Unofficial Craftimizer fork. Select PPO in Synthesis Helper for recommendations that adapt to each crafting step. Disable the original Craftimizer before use.",
+    "ApplicableVersion": "any",
+    "RepoUrl": "https://github.com/Narzaal/CraftimizerPPO",
+    "Tags": [
+      "crafting",
+      "doh",
+      "craft",
+      "macro",
+      "solver",
+      "generator",
+      "generate",
+      "simulate",
+      "sim",
+      "simulator"
+    ],
+    "CategoryTags": [
+      "Jobs"
+    ],
+    "DalamudApiLevel": 15,
+    "LoadRequiredState": 0,
+    "LoadSync": false,
+    "CanUnloadAsync": false,
+    "LoadPriority": 0,
+    "ImageUrls": [
+      "https://raw.githubusercontent.com/Narzaal/CraftimizerPPO/main/Images/RecipeNote.png",
+      "https://raw.githubusercontent.com/Narzaal/CraftimizerPPO/main/Images/SynthHelper.png",
+      "https://raw.githubusercontent.com/Narzaal/CraftimizerPPO/main/Images/MacroEditor.png"
+    ],
+    "IconUrl": "https://raw.githubusercontent.com/Narzaal/CraftimizerPPO/main/icon.png",
+    "Punchline": "Crafting assistance with a local PPO model and the Craftimizer simulator.",
+    "AcceptsFeedback": false,
+    "DownloadLinkInstall": "https://raw.githubusercontent.com/Narzaal/CraftimizerPPO/main/dist/CraftimizerPPO-2.9.0.1.zip",
+    "DownloadLinkUpdate": "https://raw.githubusercontent.com/Narzaal/CraftimizerPPO/main/dist/CraftimizerPPO-2.9.0.1.zip",
+    "DownloadLinkTesting": "https://raw.githubusercontent.com/Narzaal/CraftimizerPPO/main/dist/CraftimizerPPO-2.9.0.1.zip",
+    "IsHide": false,
+    "IsTestingExclusive": false,
+    "DownloadCount": 0,
+    "LastUpdate": 1798335410
+  }
+]

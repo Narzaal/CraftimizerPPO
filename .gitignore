@@ -3,3 +3,8 @@ obj/
 bin/
 *.user
 BenchmarkDotNet.Artifacts/
+/dalamud/
+/latest.zip
+*.bak
+/Craftimizer/data/*.onnx1
+/Craftimizer/data/*.json1
