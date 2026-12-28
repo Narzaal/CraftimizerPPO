@@ -518,7 +518,7 @@ public sealed unsafe class SynthHelper : Window, IDisposable
         var action = NextAction;
         if (canExecute && action != null)
         {
-            Chat.SendMessage($"/ac \"{action.Value.GetName(RecipeData!.ClassJob)}\"");
+            Chat.SendMessage(ActionCommand.Format(action.Value, a => a.GetName(RecipeData!.ClassJob)));
             return true;
         }
         return false;

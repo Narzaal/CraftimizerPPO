@@ -100,13 +100,8 @@ public static class MacroCopy
 
     private static string GetActionCommand(ActionType action, MacroCopyConfiguration config)
     {
-        var actionBase = action.Base();
-        if (actionBase is BaseComboAction)
-            throw new ArgumentException("Combo actions are not supported", nameof(action));
-        if (config.Type != MacroCopyConfiguration.CopyType.CopyToMacro && config.RemoveWaitTimes)
-            return $"/ac \"{action.GetName(DefaultJob)}\"";
-        else
-            return $"/ac \"{action.GetName(DefaultJob)}\" <wait.{actionBase.MacroWaitTime}>";
+        var includeWait = config.Type == MacroCopyConfiguration.CopyType.CopyToMacro || !config.RemoveWaitTimes;
+        return ActionCommand.Format(action, a => a.GetName(DefaultJob), includeWait);
     }
 
     private static string? GetEndCommand(int macroIdx, bool isEnd, MacroCopyConfiguration config)
