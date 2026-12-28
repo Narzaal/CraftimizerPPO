@@ -15,7 +15,7 @@ Désactivez d’abord Craftimizer et toute ancienne copie de développement de c
 https://raw.githubusercontent.com/Narzaal/CraftimizerPPO/main/repo.json
 ~~~
 
-La version 2.9.0.1 cible Dalamud API 15. [Télécharger l’archive](dist/CraftimizerPPO-2.9.0.1.zip) · [Voir le manifeste](repo.json)
+La version 2.9.0.2 cible Dalamud API 15. [Télécharger l’archive](dist/CraftimizerPPO-2.9.0.2.zip) · [Voir le manifeste](repo.json)
 
 ## Choix des actions
 

@@ -250,23 +250,46 @@ public partial class Configuration
         };
     }
 
+    private string? configPath;
+
     public void Save()
     {
-        var f = Service.PluginInterface.ConfigFile;
-        using var stream = new FileStream(f.FullName, FileMode.Create, FileAccess.Write);
-        JsonSerializer.Serialize(stream, this, JsonContext.Default.Configuration);
+        var path = configPath ?? throw new InvalidOperationException("No configuration file selected.");
+        // Serialize before touching the current file, then replace it on the same volume.
+        var data = JsonSerializer.SerializeToUtf8Bytes(this, JsonContext.Default.Configuration);
+        var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            File.WriteAllBytes(temporary, data);
+            File.Move(temporary, path, overwrite: true);
+        }
+        finally
+        {
+            File.Delete(temporary);
+        }
     }
 
-    public static Configuration Load()
+    public static Configuration Load(string path, Action<string> warn)
     {
-        var f = Service.PluginInterface.ConfigFile;
-        if (f.Exists)
+        var json = File.Exists(path) ? File.ReadAllText(path) : null;
+        Configuration? config = null;
+        if (!string.IsNullOrWhiteSpace(json))
         {
-            using var stream = f.OpenRead();
-
-            // System.InvalidOperationException: Setting init-only properties is not supported in source generation mode.
-            return JsonSerializer.Deserialize<Configuration>(stream, JsonContext.DeserializeOptions) ?? new();
+            try
+            {
+                // Reflection supports the init-only properties of SolverConfig.
+                config = JsonSerializer.Deserialize<Configuration>(json, JsonContext.DeserializeOptions);
+            }
+            catch (JsonException)
+            {
+                var backup = path + "." + Guid.NewGuid().ToString("N") + ".bak";
+                File.Copy(path, backup);
+                warn($"Invalid settings JSON. Using defaults. Original saved to {backup}");
+            }
         }
-        return new();
+
+        config ??= new Configuration();
+        config.configPath = path;
+        return config;
     }
 }

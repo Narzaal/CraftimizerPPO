@@ -40,7 +40,8 @@ public sealed class Plugin : IDalamudPlugin
         Service.Initialize(this, pluginInterface);
 
         WindowSystem = new("Craftimizer");
-        Configuration = Configuration.Load();
+        Configuration = Configuration.Load(pluginInterface.ConfigFile.FullName,
+            message => Service.PluginLog.Warning("{Message}", message));
         IconManager = new();
         Hooks = new();
         CommunityMacros = new();

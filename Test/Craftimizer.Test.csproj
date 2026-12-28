@@ -21,6 +21,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Compile Include="../Craftimizer/Configuration.cs" Link="Configuration.cs" />
     <None Include="../Craftimizer/data/policy.onnx" Link="data/policy.onnx" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../Craftimizer/data/vecnorm.json" Link="data/vecnorm.json" CopyToOutputDirectory="PreserveNewest" />
     <ProjectReference Include="..\Simulator\Craftimizer.Simulator.csproj" />
