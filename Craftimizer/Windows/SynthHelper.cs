@@ -486,8 +486,14 @@ public sealed unsafe class SynthHelper : Window, IDisposable
         }
         else
         {
-            // … après le bloc Retry/Stop …
-            ImGui.SameLine();
+            if (SolverTask?.Exception is { } failure)
+            {
+                ImGui.TextUnformatted("Solver failed. Hover for details.");
+                if (ImGui.IsItemHovered())
+                    ImGuiUtils.TooltipWrapped(failure.GetBaseException().Message);
+            }
+            else
+                ImGui.SameLine();
             ImGui.Checkbox("Auto", ref _autoPressEnabled);
             if (ImGui.IsItemHovered())
                 ImGuiUtils.TooltipWrapped("Si coché, l’action proposée est lancée automatiquement dès qu’elle devient jouable (ex: Precise Touch en Good/Excellent, etc.).");
@@ -667,7 +673,7 @@ public sealed unsafe class SynthHelper : Window, IDisposable
 
         token.ThrowIfCancellationRequested();
 
-        var solver = new Solver.Solver(config, state) { Token = token };
+        var solver = Service.CreateSolver(config, state, token);
         solver.OnLog += Log.Debug;
         solver.OnWarn += t => Plugin.Plugin.DisplaySolverWarning(t);
         solver.OnNewAction += EnqueueAction;

@@ -18,6 +18,80 @@ public class PpoPolicyTests
     private static PpoPolicy Policy(params ActionType[] pool) => new(new SolverConfig { ActionPool = pool });
 
     [TestMethod]
+    public void ModelAndStatisticsFollowPluginUpdates()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "CraftimizerPPO");
+        var current = Path.Combine(root, "2.9.0.3");
+        var old = Path.Combine(root, "2.9.0.2", "data");
+        foreach (var data in new[] { "data", old, Path.Combine(AppContext.BaseDirectory, "data") })
+        {
+            var config = new SolverConfig
+            {
+                PpoModelPath = Path.Combine(data, "policy.onnx"),
+                PpoVecNormPath = Path.Combine(data, "vecnorm.json")
+            };
+            var (model, stats) = PpoPolicy.ResolvePaths(config, current);
+            Assert.AreEqual(Path.Combine(current, "data", "policy.onnx"), model);
+            Assert.AreEqual(Path.Combine(current, "data", "vecnorm.json"), stats);
+        }
+    }
+
+    [TestMethod]
+    public void AbsoluteCustomPathsRemainUnchanged()
+    {
+        var config = new SolverConfig
+        {
+            PpoModelPath = Path.Combine(Path.GetTempPath(), "custom", "policy.onnx"),
+            PpoVecNormPath = Path.Combine(Path.GetTempPath(), "custom", "stats.json")
+        };
+        var (model, stats) = PpoPolicy.ResolvePaths(config, AppContext.BaseDirectory);
+        Assert.AreEqual(config.PpoModelPath, model);
+        Assert.AreEqual(config.PpoVecNormPath, stats);
+    }
+
+    [TestMethod]
+    public async Task HelperEmitsFirstActionFromRelativePathInSeparateInstallation()
+    {
+        var folder = Directory.CreateTempSubdirectory("Craftimizer-test-");
+        try
+        {
+            var data = folder.CreateSubdirectory("data");
+            foreach (var file in new[] { "policy.onnx", "vecnorm.json" })
+                File.Copy(Path.Combine(AppContext.BaseDirectory, "data", file), Path.Combine(data.FullName, file));
+
+            var config = SolverConfig.SynthHelperDefault with
+            {
+                Algorithm = SolverAlgorithm.PPO, MaxStepCount = 1,
+                PpoModelPath = Path.Combine("data", "policy.onnx"), PpoVecNormPath = null,
+                ActionPool = [.. Craftimizer.Solver.Solver.Solver_PpoActions, ActionType.DaringTouch]
+            };
+            var recipe = new RecipeInfo
+            {
+                ClassJobLevel = 100, IsExpert = true, CanHq = false, ConditionsFlag = 1523,
+                MaxProgress = 11250, MaxQuality = 31520, RequiredQuality = 31500, MaxDurability = 60,
+                QualityDivider = 180, ProgressDivider = 180, QualityModifier = 100, ProgressModifier = 100
+            };
+            var stats = new CharacterStats
+            {
+                Level = 100, Craftsmanship = 5848, Control = 5526, CP = 649, CanUseManipulation = true
+            };
+            var state = new SimulationState(new SimulationInput(stats, recipe));
+            using var solver = new Craftimizer.Solver.Solver(config, state) { PpoBaseDirectory = folder.FullName };
+            var suggestions = new List<ActionType>();
+            solver.OnNewAction += suggestions.Add;
+            solver.Start();
+            var result = await solver.GetTask();
+            Assert.AreEqual(1, suggestions.Count);
+            Assert.AreEqual(result.Actions[0], suggestions[0]);
+            Assert.AreEqual(ActionResponse.UsedAction, new SimulatorNoRandom().Execute(state, suggestions[0]).Response);
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
+        }
+    }
+
+    [TestMethod]
     public void EmptyPoolDoesNotFallBackToReflect()
     {
         using var policy = Policy();

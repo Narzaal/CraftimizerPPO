@@ -38,6 +38,7 @@ public sealed class Plugin : IDalamudPlugin
     public Plugin(IDalamudPluginInterface pluginInterface)
     {
         Service.Initialize(this, pluginInterface);
+        Solver.PpoPolicy.UseBundledRuntime(pluginInterface.AssemblyLocation.DirectoryName!);
 
         WindowSystem = new("Craftimizer");
         Configuration = Configuration.Load(pluginInterface.ConfigFile.FullName,

@@ -35,7 +35,7 @@ foreach (string dir in args.Skip(4))
         PpoModelPath = Path.Combine(dir, "policy.onnx"),
         PpoVecNormPath = Path.Combine(dir, "vecnorm.json"),
     };
-    using var policy = new PpoPolicy(config);
+    using var policy = new PpoPolicy(config, Environment.CurrentDirectory);
     var rows = new List<(int Index, bool Expert, bool Success, bool Target, int Steps)>();
     foreach (var r in recipes.EnumerateArray())
     {

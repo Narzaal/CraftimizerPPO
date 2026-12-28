@@ -4,7 +4,7 @@
     <AssemblyName>CraftimizerPPO</AssemblyName>
     <RootNamespace>Craftimizer</RootNamespace>
     <Authors>Asriel Camora, Narzaal</Authors>
-    <Version>2.9.0.2</Version>
+    <Version>2.9.0.3</Version>
     <PackageProjectUrl>https://github.com/Narzaal/CraftimizerPPO</PackageProjectUrl>
     <Configurations>Debug;Release</Configurations>
   </PropertyGroup>

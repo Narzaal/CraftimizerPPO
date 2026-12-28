@@ -73,7 +73,7 @@ public readonly record struct SolverConfig
         ActionPool = DeterministicActionPool;
         Algorithm = SolverAlgorithm.StepwiseGenetic;
 
-		PpoModelPath = Path.Combine(Path.GetDirectoryName(typeof(SolverConfig).Assembly.Location) ?? AppContext.BaseDirectory, "data", "policy.onnx");
+		PpoModelPath = Path.Combine("data", "policy.onnx");
 		PpoVecNormPath = null; // Resolve alongside the selected actor.
 		PpoDeterministic = true;
     }

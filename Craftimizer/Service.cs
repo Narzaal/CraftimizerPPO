@@ -39,6 +39,13 @@ public sealed class Service
     public static Ipc Ipc => Plugin.Ipc;
 #pragma warning restore CS8618
 
+    internal static Solver.Solver CreateSolver(Solver.SolverConfig config, Simulator.SimulationState state,
+        System.Threading.CancellationToken token) => new(config, state)
+    {
+        Token = token,
+        PpoBaseDirectory = PluginInterface.AssemblyLocation.DirectoryName
+    };
+
     internal static void Initialize(Plugin plugin, IDalamudPluginInterface iface)
     {
         Plugin = plugin;

@@ -9,6 +9,7 @@ public sealed class Solver : IDisposable
     public SolverConfig Config { get; }
     public SimulationState State { get; }
     public CancellationToken Token { get; init; }
+    public string? PpoBaseDirectory { get; init; }
     private SolverSolution? Solution { get; set; }
     public SolverSolution? SanitizedSolution => Solution.HasValue ? Solution.Value with { ActionEnumerable = Solution.Value.Actions.SelectMany(SolverSolution.SanitizeCombo) } : null;
 
@@ -564,7 +565,7 @@ public sealed class Solver : IDisposable
         var state = State;
         var actions = new List<ActionType>();
         var sim = new SimulatorNoRandom { State = state };
-        using var policy = new PpoPolicy(Config);
+        using var policy = new PpoPolicy(Config, PpoBaseDirectory);
         while (!sim.IsComplete && state.ActionCount < Config.MaxStepCount)
         {
             Token.ThrowIfCancellationRequested();

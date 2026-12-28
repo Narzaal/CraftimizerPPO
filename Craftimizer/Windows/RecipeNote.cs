@@ -1232,7 +1232,7 @@ public sealed unsafe class RecipeNote : Window, IDisposable
 
             token.ThrowIfCancellationRequested();
 
-            var solver = new Solver.Solver(config, state) { Token = token };
+            var solver = Service.CreateSolver(config, state, token);
             solver.OnLog += Log.Debug;
             solver.OnWarn += t => Plugin.Plugin.DisplaySolverWarning(t);
             BestMacroSolver = solver;

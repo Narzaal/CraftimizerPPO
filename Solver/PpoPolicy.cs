@@ -2,6 +2,7 @@ using Craftimizer.Simulator;
 using Craftimizer.Simulator.Actions;
 using Microsoft.ML.OnnxRuntime;
 using Microsoft.ML.OnnxRuntime.Tensors;
+using System.Runtime.InteropServices;
 using System.Text.Json;
 
 namespace Craftimizer.Solver;
@@ -18,23 +19,55 @@ public sealed class PpoPolicy : IDisposable
     private readonly HashSet<ActionType> pool;
     private readonly bool deterministic;
 
-    public PpoPolicy(SolverConfig config)
+    // Register once for this plugin's managed ONNX assembly, before its first native call.
+    // The Windows system runtime can have an incompatible API version.
+    public static void UseBundledRuntime(string pluginDirectory)
+    {
+        var path = Path.GetFullPath("onnxruntime.dll", pluginDirectory);
+        var library = new Lazy<nint>(() => NativeLibrary.Load(path));
+        NativeLibrary.SetDllImportResolver(typeof(InferenceSession).Assembly, (name, _, _) =>
+            name.Equals("onnxruntime", StringComparison.OrdinalIgnoreCase) ||
+            name.Equals("onnxruntime.dll", StringComparison.OrdinalIgnoreCase)
+                ? library.Value : nint.Zero);
+    }
+
+    // Dalamud loads assemblies from memory. Only the host knows the actual installation directory.
+    internal static (string Model, string Statistics) ResolvePaths(SolverConfig config, string baseDirectory)
+    {
+        var model = config.PpoModelPath;
+        var statistics = config.PpoVecNormPath;
+        var oldData = Path.Combine(AppContext.BaseDirectory, "data");
+        if (string.IsNullOrWhiteSpace(model) || IsBundledFile(model, "policy.onnx"))
+            model = Path.Combine("data", "policy.onnx");
+        if (!string.IsNullOrWhiteSpace(statistics) && IsBundledFile(statistics, "vecnorm.json"))
+            statistics = null;
+
+        var path = Path.GetFullPath(model, baseDirectory);
+        var norm = string.IsNullOrWhiteSpace(statistics)
+            ? Path.Combine(Path.GetDirectoryName(path)!, "vecnorm.json")
+            : Path.GetFullPath(statistics, baseDirectory);
+        return (path, norm);
+
+        // Recognize defaults saved by older builds, including previous version folders.
+        bool IsBundledFile(string file, string name)
+        {
+            if (!Path.IsPathFullyQualified(file))
+                return false;
+            if (string.Equals(file, Path.Combine(oldData, name), StringComparison.OrdinalIgnoreCase))
+                return true;
+            var data = new FileInfo(file).Directory;
+            return string.Equals(Path.GetFileName(file), name, StringComparison.OrdinalIgnoreCase)
+                && data?.Name.Equals("data", StringComparison.OrdinalIgnoreCase) == true
+                && Version.TryParse(data.Parent?.Name, out _)
+                && data.Parent?.Parent?.Name.Equals("CraftimizerPPO", StringComparison.OrdinalIgnoreCase) == true;
+        }
+    }
+
+    public PpoPolicy(SolverConfig config, string? baseDirectory = null)
     {
         pool = [.. config.ActionPool];
         deterministic = config.PpoDeterministic;
-        var path = config.PpoModelPath;
-        // Older configurations stored the host executable's folder as the default.
-        var statsPath = config.PpoVecNormPath;
-        var legacyFolder = Path.Combine(AppContext.BaseDirectory, "data");
-        if (path == Path.Combine(legacyFolder, "policy.onnx") && !File.Exists(path))
-        {
-            path = new SolverConfig().PpoModelPath;
-            if (statsPath == Path.Combine(legacyFolder, "vecnorm.json"))
-                statsPath = null;
-        }
-        var norm = string.IsNullOrWhiteSpace(statsPath)
-            ? Path.Combine(Path.GetDirectoryName(path)!, "vecnorm.json")
-            : statsPath;
+        var (path, norm) = ResolvePaths(config, baseDirectory ?? AppContext.BaseDirectory);
         using var doc = JsonDocument.Parse(File.ReadAllText(norm));
         var root = doc.RootElement;
         mean = root.GetProperty("mean").EnumerateArray().Select(v => v.GetSingle()).ToArray();

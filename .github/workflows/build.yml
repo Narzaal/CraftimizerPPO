@@ -28,6 +28,13 @@ jobs:
         run: dotnet build Craftimizer -c Release -p:Platform=x64 -p:OutputPath=bin/Distribution -m:1
       - name: Validate and package
         run: python .github/package.py
+      - name: Verify the packaged model in a separate host
+        shell: pwsh
+        run: |
+          $url = (Get-Content repo.json -Raw | ConvertFrom-Json)[0].DownloadLinkInstall
+          $archive = Join-Path dist ([IO.Path]::GetFileName($url))
+          Expand-Archive -LiteralPath $archive -DestinationPath plugin-test
+          dotnet run --project .github/HostCheck -c Release -- "$PWD/plugin-test"
       - uses: actions/upload-artifact@v4
         with:
           name: CraftimizerPPO
